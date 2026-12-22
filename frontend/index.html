@@ -67,13 +67,25 @@
                 </div>
             </section>
 
+            <!-- [UPDATED] BOOKINGS SECTION -->
             <section id="bookings-section" class="section hidden">
                 <div id="ongoing-session-container" class="mb-15"></div>
-                <div class="tab-container">
-                    <button id="tab-booking-upcoming" class="tab-btn active-tab" onclick="toggleBookingView('upcoming')">Upcoming</button>
-                    <button id="tab-booking-recent" class="tab-btn" onclick="toggleBookingView('recent')">Recent (Past)</button>
+                
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 15px;">
+                    <div class="tab-container" style="margin: 0;">
+                        <button id="tab-booking-upcoming" class="tab-btn active-tab" onclick="toggleBookingView('upcoming')">Upcoming</button>
+                        <button id="tab-booking-recent" class="tab-btn" onclick="toggleBookingView('recent')">Recent (Past)</button>
+                    </div>
+                    <!-- [NEW] Bookings Month Filter -->
+                    <div class="filter-bar" style="margin: 0; display: flex; align-items: center; gap: 10px;">
+                        <button class="primary-btn shadow-btn" style="padding: 8px 12px; font-size: 12px;" onclick="shiftBookingMonth(-1)">◀</button>
+                        <span id="booking-month-display" style="font-weight: 700; color: var(--primary); padding: 0 10px; min-width: 120px; text-align: center; text-transform: uppercase;">ALL TIME</span>
+                        <button class="primary-btn shadow-btn" style="padding: 8px 12px; font-size: 12px;" onclick="shiftBookingMonth(1)">▶</button>
+                        <button class="cancel-btn" style="padding: 8px 12px; font-size: 12px; margin-left: 5px;" onclick="clearBookingMonth()">Clear</button>
+                    </div>
                 </div>
-                <div class="table-container mt-15">
+
+                <div class="table-container">
                     <table id="bookings-table">
                         <thead><tr><th>Date</th><th class="hide-mobile">Time</th><th>Client</th><th class="hide-mobile">Type</th><th class="hide-mobile">Received</th><th>Status</th><th>Action</th></tr></thead>
                         <tbody></tbody>
@@ -81,18 +93,29 @@
                 </div>
             </section>
 
+            <!-- [UPDATED] FINANCE SECTION -->
             <section id="finance-section" class="section hidden">
-                <div class="filter-bar">
-                    <select id="finance-filter" onchange="renderFinanceTable()">
-                        <option value="month" selected>This Month</option>
+                <div class="filter-bar" style="align-items: center;">
+                    <select id="finance-filter" onchange="handleFinanceFilter()" style="margin: 0;">
+                        <option value="month" selected>By Month</option>
                         <option value="day">Today</option>
                         <option value="week">This Week</option>
                         <option value="all">All Time</option>
                         <option value="custom">Custom Date</option>
                     </select>
-                    <div id="finance-custom" class="hidden time-group" style="margin-bottom:0;">
-                        <input type="date" id="fin-start"> <span style="color:white">to</span> <input type="date" id="fin-end">
-                        <button class="primary-btn" onclick="renderFinanceTable()">Apply</button>
+
+                    <!-- [NEW] Finance Month Nav -->
+                    <div id="finance-month-nav" style="display:flex; align-items: center; gap: 5px;">
+                        <button class="primary-btn shadow-btn" style="padding: 8px 12px; font-size: 12px;" onclick="shiftFinanceMonth(-1)">◀</button>
+                        <span id="finance-month-display" style="font-weight: 700; color: var(--primary); padding: 0 15px; min-width: 130px; text-align: center; text-transform: uppercase;"></span>
+                        <button class="primary-btn shadow-btn" style="padding: 8px 12px; font-size: 12px;" onclick="shiftFinanceMonth(1)">▶</button>
+                    </div>
+
+                    <div id="finance-custom" class="hidden time-group" style="margin-bottom:0; flex-direction: row; gap: 10px;">
+                        <input type="date" id="fin-start" style="margin:0; padding: 8px;"> 
+                        <span style="color:var(--text); font-weight: bold;">to</span> 
+                        <input type="date" id="fin-end" style="margin:0; padding: 8px;">
+                        <button class="primary-btn" onclick="renderFinanceTable()" style="padding: 8px 15px;">Apply</button>
                     </div>
                 </div>
 
