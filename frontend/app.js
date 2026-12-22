@@ -1,5 +1,5 @@
 // ⚠️ MAKE SURE YOU KEEP THE QUOTES AROUND YOUR URL!
-const API_URL = 'https://studioweb-production.up.railway.app/api'; 
+const API_URL = 'http://localhost:3000/api'; 
 const SOCKET_URL = API_URL.replace('/api', '');
 
 let currentUser, currentToken;
@@ -175,19 +175,24 @@ function isBookingOngoing(dateStr, startStr, endStr) {
     return now >= start && now <= end;
 }
 
-function getDateRange(filterType, customStart, customEnd) {
-    const now = new Date();
+// --- [NEW] Global Date States for Filter Navs ---
+let financeNavDate = new Date();
+let bookingNavDate = null; // Null means "All Time"
+
+// --- FILTER LOGIC ---
+function getDateRange(filterType, customStart, customEnd, refDate = new Date()) {
+    const d = new Date(refDate.getTime());
     let start, end;
     if (filterType === 'day') {
-        start = new Date(now.setHours(0,0,0,0));
-        end = new Date(now.setHours(23,59,59,999));
+        start = new Date(d.setHours(0,0,0,0));
+        end = new Date(d.setHours(23,59,59,999));
     } else if (filterType === 'week') {
-        const first = now.getDate() - now.getDay();
-        start = new Date(new Date().setDate(first)); start.setHours(0,0,0,0);
+        const first = d.getDate() - d.getDay();
+        start = new Date(new Date(d).setDate(first)); start.setHours(0,0,0,0);
         end = new Date(start); end.setDate(end.getDate() + 6); end.setHours(23,59,59,999);
     } else if (filterType === 'month') {
-        start = new Date(now.getFullYear(), now.getMonth(), 1);
-        end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23,59,59,999);
+        start = new Date(d.getFullYear(), d.getMonth(), 1);
+        end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23,59,59,999);
     } else if (filterType === 'custom' && customStart && customEnd) {
         start = new Date(customStart); start.setHours(0,0,0,0);
         end = new Date(customEnd); end.setHours(23,59,59,999);
@@ -200,8 +205,35 @@ function getDateRange(filterType, customStart, customEnd) {
 function handleFinanceFilter() {
     const val = document.getElementById('finance-filter').value;
     const custom = document.getElementById('finance-custom');
+    const monthNav = document.getElementById('finance-month-nav');
+    
     if(val === 'custom') custom.classList.remove('hidden');
-    else { custom.classList.add('hidden'); renderFinanceTable(); }
+    else custom.classList.add('hidden');
+
+    if(val === 'month') monthNav.classList.remove('hidden');
+    else monthNav.classList.add('hidden');
+
+    renderFinanceTable();
+}
+
+function shiftFinanceMonth(dir) {
+    financeNavDate.setMonth(financeNavDate.getMonth() + dir);
+    document.getElementById('finance-month-display').textContent = financeNavDate.toLocaleString('en-US', { month: 'short', year: 'numeric' });
+    renderFinanceTable();
+}
+
+function shiftBookingMonth(dir) {
+    if (!bookingNavDate) bookingNavDate = new Date();
+    else bookingNavDate.setMonth(bookingNavDate.getMonth() + dir);
+    
+    document.getElementById('booking-month-display').textContent = bookingNavDate.toLocaleString('en-US', { month: 'short', year: 'numeric' });
+    renderListTable();
+}
+
+function clearBookingMonth() {
+    bookingNavDate = null;
+    document.getElementById('booking-month-display').textContent = 'ALL TIME';
+    renderListTable();
 }
 
 function handlePcFilter() {
@@ -225,6 +257,13 @@ function toggleFinanceView(mode) {
     renderFinanceTable();
 }
 
+// Set up Initial UI Labels on Load
+setTimeout(() => {
+    const finDisplay = document.getElementById('finance-month-display');
+    if (finDisplay) finDisplay.textContent = financeNavDate.toLocaleString('en-US', { month: 'short', year: 'numeric' });
+}, 500);
+
+// --- RENDERING CALENDAR ---
 function renderCalendar() {
     const calendarEl = document.getElementById('calendar');
     if(!calendarEl) return;
@@ -270,11 +309,13 @@ function renderCalendar() {
     fullCalendarInstance.render();
 }
 
+// --- [UPDATED] RENDER BOOKINGS DENGAN SEPARATOR BULAN ---
 function renderListTable() {
     const tbody = document.querySelector('#bookings-table tbody');
     const ongoingContainer = document.getElementById('ongoing-session-container');
     if(!tbody) return;
 
+    // 1. Live Banner
     const ongoingBookings = allBookings.filter(b => isBookingOngoing(b.date, b.start_time, b.end_time));
     if (ongoingContainer) {
         if (ongoingBookings.length > 0) {
@@ -296,44 +337,76 @@ function renderListTable() {
         } else { ongoingContainer.innerHTML = ''; }
     }
 
+    // 2. Filter Upcoming/Recent & Apply Month Filter
     let filtered = allBookings.filter(b => {
         const recent = isBookingRecent(b.date, b.end_time);
-        return viewModeBookings === 'upcoming' ? !recent : recent;
+        
+        // Cek filter Upcoming/Recent
+        let passView = (viewModeBookings === 'upcoming') ? !recent : recent;
+
+        // Cek filter Bulan (Booking Nav)
+        let passMonth = true;
+        if (bookingNavDate) {
+            const bDate = new Date(b.date);
+            passMonth = (bDate.getMonth() === bookingNavDate.getMonth() && bDate.getFullYear() === bookingNavDate.getFullYear());
+        }
+
+        return passView && passMonth;
     });
 
     if (viewModeBookings === 'recent') filtered.sort((a, b) => new Date(b.date.split('T')[0]+'T'+b.end_time) - new Date(a.date.split('T')[0]+'T'+a.end_time));
     else filtered.sort((a, b) => new Date(a.date.split('T')[0]+'T'+a.start_time) - new Date(b.date.split('T')[0]+'T'+b.start_time));
 
     if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: rgba(255,255,255,0.6); padding: 20px;">No ${viewModeBookings} bookings found.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: rgba(0,0,0,0.4); padding: 20px;">No bookings found.</td></tr>`;
         return;
     }
 
-    tbody.innerHTML = filtered.map(b => {
+    // 3. Render List with Month Separators
+    let currentMonthLabel = "";
+    let htmlRows = "";
+
+    filtered.forEach(b => {
+        const d = new Date(b.date);
+        const monthLabel = d.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+        
+        // Tambahkan Header Separator Jika Bulan Berubah
+        if (monthLabel !== currentMonthLabel) {
+            htmlRows += `
+            <tr style="background: rgba(255, 255, 255, 0.45); backdrop-filter: blur(70px);">
+                <td colspan="7" style="font-weight: 800; color: rgba(3, 3, 3, 0.8); padding: 12px 15px; border-bottom: 2px solid var(--primary); text-transform: uppercase; font-size: 13px; letter-spacing: 1px;">
+                    ${monthLabel}
+                </td>
+            </tr>`;
+            currentMonthLabel = monthLabel;
+        }
+
         const isLive = isBookingOngoing(b.date, b.start_time, b.end_time);
-        const liveBadge = isLive ? `<span style="background: #10B981; color: white; padding: 3px 8px; border-radius: 8px; font-size: 11px; font-weight: 800; margin-left: 8px; vertical-align: middle; display: inline-block; box-shadow: 0 2px 6px rgba(16, 185, 129, 0.3);">LIVE</span>` : '';
+        const liveBadge = isLive ? `<span class="live-badge" style="background: #10B981; color: white; padding: 3px 8px; border-radius: 8px; font-size: 11px; font-weight: 800; margin-left: 8px; vertical-align: middle; display: inline-block; box-shadow: 0 2px 6px rgba(16, 185, 129, 0.3);">LIVE</span>` : '';
+        const rowHighlight = isLive ? `background-color: rgba(16, 185, 129, 0.08);` : '';
         const received = parseFloat(b.dp_paid) + parseFloat(b.settlement_paid);
-        return `
-        <tr style="${isLive ? 'background-color: rgba(16, 185, 129, 0.08);' : ''}">
+
+        htmlRows += `
+        <tr style="${rowHighlight}">
             <td>${formatDateID(b.date)}</td>
-            <td style="font-weight: 600; font-size: 13px;">${b.start_time.substring(0,5)} - ${b.end_time.substring(0,5)}</td>
+            <td style="font-weight: 600; font-size: 13px;" class="hide-mobile">${b.start_time.substring(0,5)} - ${b.end_time.substring(0,5)}</td>
             <td><strong>${b.client_name}</strong> ${liveBadge}</td>
             <td class="hide-mobile">${b.customer_type}</td>
             <td class="hide-mobile text-green">${formatIDR(received)}</td>
             <td><span class="status-pill status-${b.status}">${b.status}</span></td>
             <td><button class="primary-btn" style="padding: 6px 12px" onclick="openDetailModalById(${b.id})">Detail</button></td>
-        </tr>
-    `}).join('');
+        </tr>`;
+    });
+
+    tbody.innerHTML = htmlRows;
 }
 
+// --- [UPDATED] RENDER FINANCE DENGAN PEWARNAAN TYPE & TOTAL BOOKING ---
 function renderFinanceTable() {
     const filterType = document.getElementById('finance-filter').value;
-    const customDiv = document.getElementById('finance-custom');
     
-    if(filterType === 'custom') customDiv.classList.remove('hidden');
-    else customDiv.classList.add('hidden');
-
-    const range = getDateRange(filterType, document.getElementById('fin-start').value, document.getElementById('fin-end').value);
+    // [FIX] Pass financeNavDate for 'month' filter!
+    const range = getDateRange(filterType, document.getElementById('fin-start').value, document.getElementById('fin-end').value, financeNavDate);
     
     let allTransactions =[];
     let gross = 0, dpTotal = 0, remainTotal = 0;
@@ -354,7 +427,7 @@ function renderFinanceTable() {
         }
 
         if (dp > 0 || total === 0) {
-            let typeLabel = total === 0 ? "Management (Free)" : (dp >= total && settle === 0 ? "Full Payment" : "DP / First Pay");
+            let typeLabel = total === 0 ? "Management" : (dp >= total && settle === 0 ? "Full Payment" : "DP / First Pay");
             let txDate = new Date(b.dp_time || b.created_at || eventDate);
             let isTxInRange = true;
             if (range && (txDate < range.start || txDate > range.end)) isTxInRange = false;
@@ -387,12 +460,32 @@ function renderFinanceTable() {
     if(!tbody) return;
 
     if (allTransactions.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: rgba(255,255,255,0.6); padding: 20px;">No transactions found in this period.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: rgba(0,0,0,0.4); padding: 20px;">No transactions found in this period.</td></tr>`;
         return;
     }
 
+    let displayedTotalBooking = new Set(); // Track booking ID so we only show Total Booking Price once per booking
+
     tbody.innerHTML = allTransactions.map(tx => {
         const b = tx.booking;
+        
+        // 1. Logic for showing Total Booking once
+        let totalStr = '-';
+        if (!displayedTotalBooking.has(b.id)) {
+            totalStr = formatIDR(b.total_price);
+            displayedTotalBooking.add(b.id);
+        }
+
+        // 2. Logic for Type Colors
+        let typeColorBg, typeColorText;
+        if (tx.type.includes("DP") || tx.type.includes("First")) {
+            typeColorBg = 'rgba(245, 158, 11, 0.15)'; typeColorText = '#F59E0B'; // Orange/Yellow
+        } else if (tx.type.includes("Management")) {
+            typeColorBg = 'rgba(59, 130, 246, 0.15)'; typeColorText = '#3B82F6'; // Blue
+        } else {
+            typeColorBg = 'rgba(16, 185, 129, 0.15)'; typeColorText = '#10B981'; // Green
+        }
+
         return `
         <tr>
             <td>
@@ -403,13 +496,56 @@ function renderFinanceTable() {
                 <strong>${b.client_name}</strong><br>
                 <span style="font-size: 12px; color: #BBB;">📞 ${formatPhone(b.client_phone)}</span>
             </td>
-            <td class="hide-mobile">${formatIDR(b.total_price)}</td>
-            <td><span class="role-pill" style="background: rgba(16, 185, 129, 0.15); color: #10B981;">${tx.type}</span></td>
+            <td class="hide-mobile">${totalStr}</td>
+            <td><span class="role-pill" style="background: ${typeColorBg}; color: ${typeColorText};">${tx.type}</span></td>
             <td class="text-green">+ ${formatIDR(tx.amount)}</td>
             <td><span class="status-pill status-${b.status}">${b.status}</span></td>
         </tr>
         `;
     }).join('');
+}
+
+function renderPettyCash() {
+    const filterType = document.getElementById('pc-filter').value;
+    const range = getDateRange(filterType, document.getElementById('pc-start').value, document.getElementById('pc-end').value); // Uses default today reference
+    
+    // ... [Bagian Petty Cash yang lama tidak diubah] ...
+    let filteredRange = allPettyCash;
+    if (range) {
+        filteredRange = allPettyCash.filter(t => {
+            const d = new Date(t.date);
+            return d >= range.start && d <= range.end;
+        });
+    }
+
+    let filteredOut = 0;
+    filteredRange.forEach(t => {
+        if(t.type === 'OUT') filteredOut += parseFloat(t.amount);
+    });
+
+    let totalIn = 0, totalOut = 0;
+    allPettyCash.forEach(t => { if(t.type === 'IN') totalIn += parseFloat(t.amount); else totalOut += parseFloat(t.amount); });
+
+    safeSetText('pc-out', formatIDR(filteredOut));
+    safeSetText('pc-balance', formatIDR(totalIn - totalOut));
+
+    const tbody = document.querySelector('#pc-table tbody');
+    if(!tbody) return;
+
+    if (filteredRange.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: rgba(255,255,255,0.6); padding: 20px;">No transactions found.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = filteredRange.map(t => `
+        <tr>
+            <td>${formatDateID(t.date)}</td>
+            <td>${t.description}</td>
+            <td class="hide-mobile"><span class="role-pill" style="background:${t.type==='IN'?'#D1FAE5':'#FEE2E2'}; color:${t.type==='IN'?'#065F46':'#991B1B'}">${t.type}</span></td>
+            <td class="${t.type==='IN'?'text-green':'text-red'}">${t.type==='IN'?'+':'-'} ${formatIDR(t.amount)}</td>
+            <td><button class="primary-btn" style="padding: 6px 12px" onclick="openPcDetailModalById(${t.id})">Detail</button></td>
+        </tr>
+    `).join('');
 }
 
 function renderPettyCash() {
